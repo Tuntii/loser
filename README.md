@@ -84,3 +84,5 @@ It works in a temporary folder, never in your real one.
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). Releases are cut by running the `ci` workflow by hand on `main` (Actions, Run workflow): semantic-release picks the version from the commits and publishes `loser.exe`. The first release starts from the `v0.0.0` tag, so the first `feat` release is 0.1.0.
 
 Licence: Apache-2.0.
+
+Working on a project of your own? Show it on [r/ForgeYourProject](https://www.reddit.com/r/ForgeYourProject).
