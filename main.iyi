@@ -46,6 +46,16 @@ def choose(win : Window, list : ListView, key : String) : Nil
   fail("could not select row " + key) unless list.selected == want
 end
 
+# Opens the notes' Edit tab and clicks into them.
+def edit_notes(win : Window, app : App) : Nil
+  win.step
+  b = app.note_tabs.bounds
+  win.inject MouseDown.new(b.x + 12, b.y + 12, MouseButton::Left)
+  win.inject MouseUp.new(b.x + 12, b.y + 12, MouseButton::Left)
+  fail("a click on the Edit tab did not open it") unless app.note_tabs.selected == 0
+  click(win, app.notes)
+end
+
 def editors?(app : App) : Bool
   app.notes.attached_to?(app.root) || app.title.attached_to?(app.root) || app.title_ro.attached_to?(app.root)
 end
@@ -140,10 +150,11 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   fail("title field: " + app.title.text.inspect) unless app.title.text == "Write the spec"
   fail("notes field: " + app.notes.text.inspect) unless app.notes.text == "first notes"
   fail("labels field: " + app.labels.text.inspect) unless app.labels.text == "docs"
+  fail("a task with notes does not open on their preview") unless app.preview.attached_to?(app.root) && app.preview.text == "first notes"
   fail("local title is not a Textbox") unless app.title.attached_to?(app.root) && !app.title_ro.attached_to?(app.root)
 
   # Typing autosaves 500 ms after the last change: each keystroke restarts the wait.
-  click(win, app.notes)
+  edit_notes(win, app)
   win.inject TextInput.new("çğış ")
   sleep(300)
   win.step
@@ -154,6 +165,11 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   sleep(350)
   win.step
   fail("autosave did not write the notes:\n" + file_of(id)) unless file_of(id).includes?("çğış typed.")
+
+  # The preview shows what was typed.
+  win.ui.focus(app.note_tabs)
+  press(win, Key::Right)
+  fail("preview after typing: " + app.preview.text.inspect) unless app.preview.attached_to?(app.root) && app.preview.text == app.notes.text
 
   # Status saves at once and moves the row under Done.
   click(win, app.status)
@@ -169,7 +185,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   fail("headers after move: " + rows.select(&.header).map(&.title).inspect) unless rows[0].title == "To do (0)"
 
   # Switching project saves pending edits first.
-  click(win, app.notes)
+  edit_notes(win, app)
   win.inject TextInput.new("switch ")
   choose(win, app.projects, "beta")
   fail("switch did not save:\n" + file_of(id)) unless file_of(id).includes?("switch ")
@@ -183,7 +199,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   fail("GitHub detail: " + app.tasks.rows[1].detail.inspect) unless app.tasks.rows[1].detail == "bug · #12"
 
   # The close path: flush right after typing, no waiting.
-  click(win, app.notes)
+  edit_notes(win, app)
   win.inject TextInput.new("closing")
   # The hidden Textboxes must never reach a GitHub task's file.
   app.title.text = "X"
@@ -197,8 +213,9 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   # Tab walks the panes in widget tree order, the buttons included.
   choose(win, app.projects, "alpha")
   choose(win, app.tasks, row_key(app, "Build the window"))
+  fail("a task without notes does not open on Edit") unless app.notes.attached_to?(app.root)
   order = [app.projects, app.new_project_button, app.sync_button, app.search, app.tasks, app.new_task_button,
-           app.title, app.status, app.labels, app.notes, app.delete_button] of Widget
+           app.title, app.status, app.labels, app.note_tabs, app.notes, app.delete_button] of Widget
   win.ui.focus(nil)
   order.each_with_index do |w, i|
     press(win, Key::Tab)
@@ -253,7 +270,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
 
   # Delete inside the notes deletes a character, not the task.
   choose(win, app.tasks, row_key(app, "Build the window"))
-  click(win, app.notes)
+  edit_notes(win, app)
   win.inject TextInput.new("xy")
   press(win, Key::Left)
   press(win, Key::Delete)
@@ -287,7 +304,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   # An outside append to the notes of the task being edited joins the editor's text and is saved.
   choose(win, app.projects, "alpha")
   choose(win, app.tasks, id)
-  click(win, app.notes)
+  edit_notes(win, app)
   press(win, Key::End)
   win.inject TextInput.new(" mine")
   mine = app.notes.text
@@ -319,7 +336,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   fail("deleted outside, status line: " + app.status_line.text.inspect) unless app.status_line.text.includes?("deleted")
 
   # Deleted outside without unsaved changes: deselected, focus back on the list.
-  click(win, app.notes)
+  edit_notes(win, app)
   File.delete(task_path(id))
   outside(app)
   fail("deleted task still selected") if app.current_task
@@ -362,6 +379,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   win.step
   fail("typed labels reverted: " + app.labels.text.inspect) unless app.labels.text == "gui, kilim, urgent"
   fail("labels or append lost:\n" + file_of(bw)) unless file_of(bw).includes?("\"urgent\"") && file_of(bw).includes?("\"gui\"") && file_of(bw).ends_with?("appended to bw\n")
+  fail("the append is not in the preview: " + app.preview.text.inspect) unless app.preview.attached_to?(app.root) && app.preview.text.ends_with?("appended to bw\n")
 
   # Both rewrote the labels: mine are saved, the outside version goes to a conflict file.
   press(win, Key::End)
@@ -391,6 +409,19 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   sleep(550)
   win.step
   fail("retyped title not saved:\n" + file_of(bw)) unless file_of(bw).includes?("title: \"Build the window again\"")
+
+  # A long preview that was scrolled does not leave the next task's half way down.
+  [ship, bw].each { |t| Loser::Paths.write_atomic(task_path(t), file_of(t) + "\n- a line" * 100) }
+  outside(app)
+  choose(win, app.tasks, ship)
+  win.step
+  top = app.preview.bounds.y
+  win.inject Wheel.new(app.preview.bounds.x + 20, top + 20, -10_f32)
+  win.step
+  fail("the wheel did not scroll the preview") unless app.preview.bounds.y < top
+  choose(win, app.tasks, bw)
+  win.step
+  fail("the next preview starts at " + app.preview.bounds.y.to_s + ", not at " + top.to_s) unless app.preview.bounds.y == top
 
   # A git pull of 200 new files plus the selected task: reloaded in slices across frames, the selected task first.
   choose(win, app.tasks, bw)
@@ -430,7 +461,7 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   Loser::Paths.write_atomic(pp, file_of(pulled).sub("status: \"todo\"", "status: \"done\""))
   File.touch(pp, st0[0] // 1000000000_i64)
   fail("flip changed the stamp, the step tests nothing") unless Loser::Store.file_stamp(pp) == st0
-  click(win, app.notes)
+  edit_notes(win, app)
   press(win, Key::End)
   win.inject TextInput.new("typed after the flip")
   sleep(550)
