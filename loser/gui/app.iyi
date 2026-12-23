@@ -13,6 +13,9 @@ import github.com/tuntii/kilim/kilim/label::{Label}
 import github.com/tuntii/kilim/kilim/button::{Button}
 import github.com/tuntii/kilim/kilim/textbox::{Textbox}
 import github.com/tuntii/kilim/kilim/text_area::{TextArea}
+import github.com/tuntii/kilim/kilim/markdown_view::{MarkdownView}
+import github.com/tuntii/kilim/kilim/scroll::{Scroll}
+import github.com/tuntii/kilim/kilim/tabs::{Tabs}
 import github.com/tuntii/kilim/kilim/list_view::{ListView, ListRow}
 import github.com/tuntii/kilim/kilim/dropdown::{Dropdown}
 import github.com/tuntii/kilim/kilim/event::{Key, Mods, KeyDown}
@@ -52,6 +55,9 @@ pub class App
   getter labels : Textbox
   getter labels_ro : Label
   getter notes : TextArea
+  getter preview : MarkdownView
+  # Edit and Preview: @notes and @preview.
+  getter note_tabs : Tabs
   getter status_line : Label
   getter no_task : Label
   getter new_project_button : Button
@@ -85,6 +91,11 @@ pub class App
     @labels = Kilim.textbox("comma, separated", on_change: on_edit)
     @labels_ro = Kilim.label("")
     @notes = Kilim.text_area("Notes", on_change: on_edit)
+    @preview = Kilim.markdown
+    @preview_scroll = Kilim.scroll(@preview)
+    @note_tabs = Kilim.tabs(["Edit", "Preview"], [@notes, @preview_scroll] of Widget,
+      on_change: ->(_i : Int32) { hook.run { |a| a.fill_preview }; nil })
+    @shown = nil.as(String?)
     @status_line = Kilim.label("")
     @new_project_button = Kilim.button("New project", -> { hook.run { |a| a.new_project }; nil })
     @sync_button = Kilim.button("Sync", -> { hook.run { |a| a.request_sync }; nil })
@@ -96,7 +107,7 @@ pub class App
       padding: 8, spacing: 8, sizing: Kilim.fixed(220))
     middle = Kilim.column([@search, Kilim.scroll(@tasks), @new_task_button] of Widget,
       padding: 8, spacing: 8, sizing: Kilim.fixed(380))
-    @editor = Kilim.column([@title_slot, Kilim.row([@status] of Widget), @labels_slot, @notes, Kilim.row([@delete_button] of Widget)] of Widget,
+    @editor = Kilim.column([@title_slot, Kilim.row([@status] of Widget), @labels_slot, @note_tabs, Kilim.row([@delete_button] of Widget)] of Widget,
       spacing: 8, sizing: Kilim.fill)
     # Without a task there is nothing to type into: text typed there would have nowhere to go.
     @no_task = Kilim.label("No task selected")
@@ -385,6 +396,7 @@ pub class App
         nc = @notes.caret
         @notes.text = m.notes
         @notes.caret = nc
+        fill_preview
       end
       mine_status = STATUSES[@status.selected]
       if o.status != t.status && mine_status == t.status
@@ -435,10 +447,24 @@ pub class App
     @labels_ro.text = labels
     @status.selected = t ? (STATUSES.index(t.status) || 0) : 0
     @notes.text = notes unless @notes.text == notes
+    # A task opens on its notes, or ready to write them. Later reloads leave the tab alone.
+    id = t ? t.id : nil
+    if id != @shown
+      @shown = id
+      @note_tabs.selected = notes.strip.empty? ? 0 : 1
+      # From the top.
+      @preview_scroll.reveal(@preview.bounds)
+    end
+    fill_preview
     # Keyboard focus must not stay on a field that just left the window.
     if (w = @win) && (f = w.ui.focused) && !f.attached_to?(@root)
       w.ui.focus(@tasks)
     end
+  end
+
+  # The preview is kept up to date only while it shows.
+  def fill_preview : Nil
+    @preview.text = @notes.text if @note_tabs.selected == 1
   end
 
   def swap(slot : Box, w : Widget) : Nil

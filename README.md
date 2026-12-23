@@ -46,6 +46,8 @@ hidden: false           # a deleted GitHub task stays hidden instead of coming b
 Notes, as plain Markdown text.
 ```
 
+In the window a task's notes open in the Preview tab, laid out: headings, lists, task boxes, quotes, code and links, which open in your browser. The Edit tab holds the text itself.
+
 Writes are atomic, and the window reloads files that change outside it (a `git pull`, an editor, `loser mcp`). If you and another writer change the same task's notes at once, your text is kept and the other version is saved next to it as `<task id>.conflict-<time>.md`.
 
 ## GitHub sync
