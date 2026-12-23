@@ -410,6 +410,19 @@ def selftest(win : Window, app : App, bmp : String) : Nil
   win.step
   fail("retyped title not saved:\n" + file_of(bw)) unless file_of(bw).includes?("title: \"Build the window again\"")
 
+  # A long preview that was scrolled does not leave the next task's half way down.
+  [ship, bw].each { |t| Loser::Paths.write_atomic(task_path(t), file_of(t) + "\n- a line" * 100) }
+  outside(app)
+  choose(win, app.tasks, ship)
+  win.step
+  top = app.preview.bounds.y
+  win.inject Wheel.new(app.preview.bounds.x + 20, top + 20, -10_f32)
+  win.step
+  fail("the wheel did not scroll the preview") unless app.preview.bounds.y < top
+  choose(win, app.tasks, bw)
+  win.step
+  fail("the next preview starts at " + app.preview.bounds.y.to_s + ", not at " + top.to_s) unless app.preview.bounds.y == top
+
   # A git pull of 200 new files plus the selected task: reloaded in slices across frames, the selected task first.
   choose(win, app.tasks, bw)
   200.times do |i|
